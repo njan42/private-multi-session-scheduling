@@ -1,0 +1,35 @@
+\section{Privacy of the MP-SPDZ ring protocol}\label{app:mp-spdz-privacy}
+Each server starts with one XOR share of each availability bit. The servers use the identity $x\oplus y=x+y-2xy$ to turn these into additive shares over $\mathcal R=\mathbb Z_{2^{64}}$. The basic protocol uses the applicants' binary availability matrix $A$. The session-leader extension also uses a binary matrix $L$, with a public number of rows. A time is feasible if at least one leader is available. Both versions run $k$ deterministic greedy rounds and reveal the set of selected sessions. When fewer than $k$ times are feasible, the extension returns a smaller set and still runs all $k$ rounds. Adjusted scores lie in $[0,n+1]$ and fit the signed width used for comparisons.
+
+\begin{theorem}
+Suppose the servers have secure arithmetic on shared ring elements, secure generation of shared randomness, and secure bounded comparisons whose outputs stay shared. Against one fixed semi-honest server, the direct, fresh-mask, and reused-mask protocols reveal only what can be inferred from the public parameters, that server's input shares, and the selected set. This holds with or without private session leaders. A semi-honest server follows the protocol and can inspect its own messages and local state. The guarantee is computational when the backend securely implements these building blocks.
+\end{theorem}
+\begin{proof} \textbf{Preparing the masks.}
+Both masked variants draw independent uniform vector masks $a_r,b_r$. The fresh variant draws a new uniform matrix $R_r$ for each round, and the reuse variant draws one matrix $R$ and sets $R_r=R$ for every round. The servers use secure products and sums to obtain shares of $c_r=R_r^T a_r$ and $d_r=R_r b_r$. In the ideal model, each new sharing can be randomized even when its underlying value is fixed. Thus one server's shares of the masks and correlation products, taken together, are independent of the underlying masks.
+
+\textbf{Selecting the sessions.}
+When there are session leaders, the servers first compute the shared bit
+\[
+ \lambda_t=1-\prod_j (1-L_{jt}).
+\]
+The product is one exactly when every leader is unavailable at time $t$. The computation uses secure multiplication, keeps all values shared, and follows a schedule determined by the public dimensions.
+
+In round $r$, let $u_r$ mark the uncovered applicants and let $e_r$ mark the winner. Write $E_r=A-R_r$, $p_r=u_r-a_r$, and $q_r=e_r-b_r$. Then
+\begin{align*}
+ A^Tu_r &= c_r+R_r^T p_r+E_r^T a_r+E_r^T p_r,\\
+ Ae_r &= d_r+R_r q_r+E_r b_r+E_r q_r.
+\end{align*}
+These identities give the scores and winner lookup. First-round scores are computed locally. The last lookup is unnecessary because no later round uses the updated coverage state. In ordinary coverage, an unselected time always has a positive adjusted score. With session leaders, each score is multiplied by $\lambda_t$, and the winning path is marked only if the maximum score is positive. Decoding gives a shared one-hot winner vector, or $e_r=0$ for a round with no selection. The direct variant uses the residual matrix $B$ and subtracts $Be_r=u_r\odot(Ae_r)$ from $u_r$. Both masked variants compute $u_r\odot(1-Ae_r)$, which gives the same update. Thus the states and winners follow the specified greedy rule.
+
+\textbf{Reproducing one server's view.} To prove privacy, we show how to generate the view of server $j$ using its input shares, public parameters, and the final set $z$. When the servers open a value, they combine shares to make it public to both. First sample the server's preprocessing shares as above. Then choose one uniform opening $E_r$ per distinct matrix mask. In the reuse variant the same opening serves every round. Choose all vector openings $p_r,q_r$ independently and uniformly whenever they are needed.
+
+To see why this gives the exact joint distribution, fix the real inputs. They determine the states $u_r$ and winners $e_r$. For these fixed values, the sampled openings uniquely determine the masks used:
+\[
+ R_r=A-E_r,\qquad a_r=u_r-p_r,\qquad b_r=e_r-q_r.
+\]
+With reuse, the first equation applies once. If a round has no winner, $q_r=-b_r$ is still uniform. This argument explains the distribution without requiring the simulator to know the private states or winners.
+
+The simulator can now evaluate the server's local arithmetic and simulate secure calls from that server's input and output shares. At each opening it supplies the other server's contribution by subtracting the local contribution from the chosen opening. At final reconstruction the other share is $z-z_j$, where $z_j$ is the local share. The direct variant only needs the secure arithmetic and selection calls and the final reconstruction. Secure implementations of these calls give the stated computational guarantee.
+
+The final set can itself reveal facts about availability. This argument covers protocol messages and local state, with timing and machine side channels outside the model. File-backed preprocessing must be fresh. Each server learns only its own shares and generator state. A changed applicant matrix needs a fresh mask. If the servers open both $A-R$ and $A'-R$ with the same $R$, subtracting them reveals $A-A'$.
+\end{proof}

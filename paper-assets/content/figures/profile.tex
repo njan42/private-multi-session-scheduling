@@ -1,0 +1,19 @@
+\documentclass[tikz,border=5pt]{standalone}
+\input{paper-assets/graph.tex}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[coverage profile]
+\PhaseBar{online-phases}{binding}{ayublue}{Input and binding}
+\PhaseBar{online-phases}{scoring}{ayuorange}{Scoring}
+\PhaseBar{online-phases}{tournament}{ayuteal}{Tournament}
+\PhaseBar{online-phases}{decoding}{ayucoral}{Winner decoding}
+\PhaseBar{online-phases}{updates}{ayugreen}{Coverage updates}
+\PhaseBar{online-phases}{release}{ayugray}{Final release}
+\node[below,font=\small] at (axis cs:Fresh 2,-.30) {$k=2$};
+\node[below,font=\small] at (axis cs:Fresh 4,-.30) {$k=4$};
+\node[below,font=\small] at (axis cs:Fresh 8,-.30) {$k=8$};
+\node[below,font=\small] at (axis cs:Fresh 16,-.30) {$k=16$};
+\end{axis}
+\end{tikzpicture}
+\end{document}

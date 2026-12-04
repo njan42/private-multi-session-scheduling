@@ -1,0 +1,20 @@
+\documentclass[tikz,border=6pt]{standalone}
+\input{paper-assets/graph.tex}
+\providecommand{\LeaderDataSuffix}{}
+\providecommand{\LeaderCount}{2}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1,horizontal sep=1.5cm},
+  leader surfaces,
+]
+\nextgroupplot[title={$k=4$, \LeaderCount{} leaders},zlabel={Online traffic (MB)},legend to name=leaderlegend]
+\TrafficMeshes[4]{leader mesh}{section-leaders\LeaderDataSuffix-grid}
+\TrafficLegend
+\nextgroupplot[title={$k=8$, \LeaderCount{} leaders}]
+\TrafficMeshes[8]{leader mesh}{section-leaders\LeaderDataSuffix-grid}
+\end{groupplot}
+\path (group c1r1.south) -- node[midway,below=1.25cm] {\ref{leaderlegend}} (group c2r1.south);
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,48 @@
+\documentclass[tikz,border=5pt]{standalone}
+\input{paper-assets/graph.tex}
+
+\newcommand{\trafficcut}[1]{
+  \addplot[matrix plot*,mesh/ordering=y varies,coverage mesh=#1,
+           point meta=explicit]
+    table[col sep=comma,
+          x expr={ln(\thisrow{people})/ln(2)},
+          y expr={ln(\thisrow{times})/ln(2)},
+          meta expr={100*(1-\thisrow{reuse}/\thisrow{direct})}]
+    {paper-assets/data/traffic-k#1.csv};
+}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 2,horizontal sep=1.65cm,vertical sep=1.65cm},
+  scale only axis,width=4.9cm,height=4.9cm,
+  axis on top,axis background/.style={fill=gray!14},
+  xmin=1.5,xmax=8.5,ymin=1.5,ymax=8.5,
+  xtick={2,...,8},ytick={2,...,8},
+  xticklabels={4,8,16,32,64,128,256},
+  yticklabels={4,8,16,32,64,128,256},
+  grid labels,tick align=outside,
+  colormap/viridis,point meta min=0,point meta max=100,
+]
+\nextgroupplot[title={Budget $k=2$},xlabel={}]
+\trafficcut{2}
+\nextgroupplot[title={Budget $k=4$},xlabel={},ylabel={}]
+\trafficcut{4}
+\nextgroupplot[title={Budget $k=8$}]
+\trafficcut{8}
+\nextgroupplot[
+  title={Budget $k=16$},ylabel={},
+  colorbar,
+  colorbar style={
+    at={(1.16,0)},anchor=south west,height=11.45cm,
+    ylabel={Online traffic reduction vs. Direct},
+    ytick={0,20,40,60,80,100},
+    yticklabels={0\%,20\%,40\%,60\%,80\%,100\%},
+  },
+]
+\trafficcut{16}
+\end{groupplot}
+\node[font=\small,anchor=north west] at ([yshift=-1.0cm]group c1r2.south west)
+  {Gray cells indicate fewer candidate times than the session budget.};
+\end{tikzpicture}
+\end{document}

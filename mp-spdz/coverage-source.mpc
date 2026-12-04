@@ -1,0 +1,138 @@
+"""Exact greedy coverage and private interviewer scheduling for MP-SPDZ Semi2k.
+
+Compile with: ./compile.py -R 64 greedy_coverage WORKLOAD MODE N M K
+WORKLOAD is coverage or interviewer. MODE is direct, fresh, or reuse.
+"""
+from Compiler.library import print_ln, start_timer, stop_timer
+from Compiler.types import sint
+
+workload, mode = program.args[1:3]
+n, m, k = map(int, program.args[3:])
+assert workload in ('coverage', 'interviewer')
+private_eligibility = workload == 'interviewer'
+assert mode in ('direct', 'fresh', 'reuse') and 0 < n < 16383 and 1 <= k <= m
+# Timer 1: application correlations. Timer 2: input reconstruction and binding.
+# Timer 3: scores. Timer 4: eligibility and selection. Timer 5: coverage update.
+# Timer 6: final reconstruction. Timer 7: all online work including input binding.
+start_timer(1)
+masks = []
+# Measure mask sampling and correlation generation within offline preparation.
+start_timer(11)
+if mode != 'direct':
+    if mode == 'reuse':
+        cached = sint.get_random(size=n*m)
+    for r in range(k):
+        R = cached if mode == 'reuse' else sint.get_random(size=n*m)
+        a = sint.get_random(size=n) if r else None
+        b = sint.get_random(size=m) if r < k-1 else None
+        masks.append((R, a, b))
+stop_timer(11)
+start_timer(12)
+correlations = []
+for R, a, b in masks:
+    c = ([sint.dot_product([R[i*m+t] for i in range(n)], list(a))
+          for t in range(m)] if a is not None else [])
+    d = ([sint.dot_product([R[i*m+t] for t in range(m)], list(b))
+          for i in range(n)] if b is not None else [])
+    correlations.append((R, a, c, b, d))
+masks = correlations
+stop_timer(12)
+stop_timer(1)
+
+start_timer(7)
+start_timer(2)
+# Convert the two XOR input shares to arithmetic sharing using x+y-2xy.
+x, y = (sint.get_input_from(p, size=n*m+(m if private_eligibility else 0)) for p in range(2))
+inputs = x+y-2*x*y
+A_vector = inputs.get_vector(0, n*m)
+A_rows = [A_vector.get_vector(i*m, m) for i in range(n)]
+leader = [inputs[n*m+t] for t in range(m)] if private_eligibility else []
+if mode != 'direct':
+    if mode == 'reuse':
+        E = [(A_vector - cached).reveal()] * k
+    else:
+        E = [(A_vector - R).reveal() for R, a, c, b, d in masks]
+stop_timer(2)
+
+selected = [sint(0) for t in range(m)]
+uncovered = [sint(1) for i in range(n)]
+for r in range(k):
+    start_timer(3)
+    if r == 0:
+        residual = A_rows
+        gains = list(sum(A_rows))
+    elif mode == 'direct':
+        residual = [row*u for row, u in zip(A_rows, uncovered)]
+        gains = list(sum(residual))
+    else:
+        R, a, c, b, d = masks[r]
+        D = E[r]
+        p = (sint.concat(uncovered) - a).reveal()
+        terms = (R.get_vector(i*m, m)*p[i] + D.get_vector(i*m, m)*(a[i]+p[i])
+                 for i in range(n))
+        gains = list(sint.concat(c) + sum(terms))
+    stop_timer(3)
+
+    start_timer(4)
+    start_timer(8)
+    scores = [g+1-z for g, z in zip(gains, selected)]
+    if private_eligibility:
+        scores = [allowed*h for allowed, h in zip(leader, scores)]
+    stop_timer(8)
+    start_timer(9)
+    # Keep the tree decisions to recover one-hot selection with one product
+    # per internal node. All values and decisions remain secret.
+    nodes = [(score, t) for t, score in enumerate(scores)]
+    while len(nodes) > 1:
+        next_nodes = []
+        for i in range(0, len(nodes)-1, 2):
+            left, right = nodes[i], nodes[i+1]
+            right_wins = left[0].less_than(right[0], bit_length=16)
+            next_nodes.append((right_wins.if_else(right[0], left[0]),
+                               (right_wins, left, right)))
+        if len(nodes) % 2:
+            next_nodes.append(nodes[-1])
+        nodes = next_nodes
+    stop_timer(9)
+    start_timer(10)
+    # Scores are nonnegative. A zero maximum denotes a dummy round.
+    winner = [None] * m
+
+    def decode(node, active):
+        payload = node[1]
+        if isinstance(payload, int):
+            winner[payload] = active
+        else:
+            decision, left, right = payload
+            right_active = active * decision
+            decode(left, active-right_active)
+            decode(right, right_active)
+
+    root = nodes[0]
+    active = sint(0).less_than(root[0], bit_length=16) if private_eligibility else sint(1)
+    decode(root, active)
+    selected = [z+e for z, e in zip(selected, winner)]
+    stop_timer(10)
+    stop_timer(4)
+
+    if r < k-1:
+        start_timer(5)
+        if mode == 'direct':
+            lookup = [sint.dot_product(list(residual[i]), winner) for i in range(n)]
+        else:
+            R, a, c, b, d = masks[r]
+            D = E[r]
+            q = (sint.concat(winner) - b).reveal()
+            shifted = b + q
+            lookup = [d[i] + (R.get_vector(i*m, m)*q + D.get_vector(i*m, m)*shifted).sum()
+                      for i in range(n)]
+        if mode == 'direct':
+            uncovered = [u-v for u, v in zip(uncovered, lookup)]
+        else:
+            uncovered = [1-v for v in lookup] if r == 0 else [u*(1-v) for u, v in zip(uncovered, lookup)]
+        stop_timer(5)
+
+start_timer(6)
+print_ln('Selected: %s', sint.concat(selected).reveal())
+stop_timer(6)
+stop_timer(7)

@@ -1,0 +1,19 @@
+\documentclass[tikz,border=5pt]{standalone}
+\input{paper-assets/graph.tex}
+\providecommand{\LeaderDataSuffix}{}
+\providecommand{\LeaderCount}{2}
+\newcommand{\LeaderPhaseData}{section-leaders\LeaderDataSuffix-phases}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[leader profile]
+\PhaseBar{\LeaderPhaseData}{binding}{ayublue}{Input and binding}
+\PhaseBar{\LeaderPhaseData}{scoring}{ayuorange}{Scoring}
+\PhaseBar{\LeaderPhaseData}{eligibility}{ayupurple}{Leader gating}
+\PhaseBar{\LeaderPhaseData}{selection}{ayuteal}{Tournament and decoding}
+\PhaseBar{\LeaderPhaseData}{update_release}{ayugreen}{Updates and release}
+\node[below,font=\small] at (axis cs:Fresh 4,-.16) {$k=4$, \LeaderCount{} leaders};
+\node[below,font=\small] at (axis cs:Fresh 8,-.16) {$k=8$, \LeaderCount{} leaders};
+\end{axis}
+\end{tikzpicture}
+\end{document}

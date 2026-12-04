@@ -1,0 +1,69 @@
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\input{paper-assets/colors.tex}
+
+\pgfplotsset{
+  compat=1.18,
+  colormap={direct}{color=(direct);color=(direct)},
+  colormap={fresh}{color=(fresh);color=(fresh)},
+  colormap={reuse}{color=(reuse);color=(reuse)},
+  grid labels/.style={xlabel={People},ylabel={Times},tick label style={font=\small}},
+  surface axes/.style={
+    grid labels,view={315}{26},xmode=log,ymode=log,log ticks with fixed point,
+    zmin=0,minor tick num=0,label style={font=\small},
+    grid=major,grid style={gray!25},axis line style={gray!65},
+    legend style={draw=none,legend columns=3,font=\small},
+  },
+  traffic mesh/.style={mesh,shader=flat,mesh/ordering=y varies,mark=*,mark size=1.3pt,thick},
+  coverage rows/2/.initial=7,
+  coverage rows/4/.initial=7,
+  coverage rows/8/.initial=6,
+  coverage rows/16/.initial=5,
+  coverage mesh/.style={mesh/cols=7,mesh/rows=\pgfkeysvalueof{/pgfplots/coverage rows/#1}},
+  leader mesh/.style={mesh/rows=4,mesh/cols=5},
+  coverage surfaces/.style={
+    surface axes,
+    width=8cm,height=6.8cm,scale only axis=false,zlabel style={font=\small},
+    xmin=3.5,xmax=290,ymin=3.5,ymax=290,
+    xtick={4,8,16,32,64,128,256},ytick={4,8,16,32,64,128,256},
+  },
+  leader surfaces/.style={
+    surface axes,
+    width=7.8cm,height=6.6cm,
+    xmin=14,xmax=290,ymin=7,ymax=73,zmax=10,
+    xtick={16,32,64,128,256},ytick={8,16,32,64},ztick={0,2,4,6,8,10},
+  },
+  phase profile/.style={
+    ybar stacked,ymin=0,clip=false,ylabel={Online traffic (MB)},
+    xtick=data,ymajorgrids,grid style={gray!25},
+    legend columns=3,tick label style={font=\small},label style={font=\small},
+  },
+  coverage profile/.style={
+    phase profile,width=14cm,height=7cm,bar width=12pt,ymax=3.8,
+    symbolic x coords={Direct 2,Fresh 2,Reuse 2,Direct 4,Fresh 4,Reuse 4,
+                       Direct 8,Fresh 8,Reuse 8,Direct 16,Fresh 16,Reuse 16},
+    xticklabels={Direct,Fresh,Reuse,Direct,Fresh,Reuse,Direct,Fresh,Reuse,Direct,Fresh,Reuse},
+    enlarge x limits=.075,legend style={at={(.5,1.03)},anchor=south,draw=none,font=\small},
+  },
+  leader profile/.style={
+    phase profile,width=13cm,height=5.5cm,bar width=20pt,ymax=1.82,
+    ytick={0,.4,.8,1.2,1.6},
+    symbolic x coords={Direct 4,Fresh 4,Reuse 4,Direct 8,Fresh 8,Reuse 8},
+    xticklabels={Direct,Fresh,Reuse,Direct,Fresh,Reuse},
+    enlarge x limits=.11,legend style={at={(.5,1.01)},anchor=south,draw=none,font=\small},
+  },
+}
+
+\newcommand{\TrafficMeshes}[3][]{
+  \pgfplotsinvokeforeach{direct,fresh,reuse}{
+    \addplot3[traffic mesh,#2,colormap name=##1,color=##1]
+      table[x=people,y=times,z=##1#1,col sep=comma]{paper-assets/data/#3.csv};
+  }
+}
+\newcommand{\TrafficLegend}{\legend{Direct,Fresh mask,Reused mask}}
+
+\newcommand{\PhaseBar}[4]{
+  \addplot[draw=white,fill=#3]
+    table[x=configuration,y=#2,col sep=comma]{paper-assets/data/#1.csv};
+  \addlegendentry{#4}
+}

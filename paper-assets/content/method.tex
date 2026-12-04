@@ -1,0 +1,30 @@
+\section{Experimental design and results}\label{sec:mp-spdz}
+We implement three configurations in MP-SPDZ v0.4.1~\cite{mpspdz}. All use Semi2k, a semi-honest, dishonest majority two-party protocol over $\mathbb Z_{2^{64}}$. The ARM64 build uses KOS OT extension~\cite{kos}. Each server supplies its bit of an XOR share. For bits $x,y$, the XOR is $x+y-2xy$. The servers evaluate this expression on secret inputs to obtain additive shares of the availability bit in the ring, where they can compute scores and matrix products.
+
+\paragraph{Matched configurations.}
+The direct baseline forms $[B]=[u]\odot[A]$, sums the columns locally, and uses MP-SPDZ dot products to obtain $[d]=[B][e]$ before the update $[u]\gets[u]-[d]$. The first round uses $B=A$. Both masked versions generate correlations with the same secure dot-product interface. Fresh preparation uses one independent matrix mask per round, shared between the score and lookup for that round. It batches its matrix openings into one exchange when the input arrives. Reuse opens one masked matrix for the poll. Both versions use $[u]\odot(1-[v])$ for the update, with a local first update since $u=\mathbf1$. All configurations skip the final lookup and update.
+
+The same secret tournament ranks $g_t+1-z_t$ with $m-1$ signed 16-bit comparisons per round. It keeps the comparison decisions secret and propagates an activity bit down the tree to produce the one-hot winner, using one multiplication per internal node. The measurements include the protected bit operations used internally by MP-SPDZ.
+
+\paragraph{Measurement.}
+For each trial, two Semi2k preprocessing processes generate fresh triples, input masks, and comparison material for the compiled program. Two Semi2k evaluation processes read this material from files. Matrix-mask sampling and correlation generation happen before the online phase. We use native MP-SPDZ counters to measure the application traffic from input binding through final reconstruction. Figures report MB sent by both parties combined, excluding TCP/IP headers. We profile input binding, scoring, the comparison tournament, one-hot decoding, coverage updates, and final release without counting nested selection counters twice.
+
+\paragraph{Crossed grid.}
+We cross participant and candidate counts $n,m\in\{4,8,16,32,64,128,256\}$ for budgets $k\in\{2,4,8,16\}$ with $k\le m$. Each parameter setting uses one seeded Bernoulli-0.35 synthetic calendar ($A_{it}\sim\text{Bernoulli}(0.35)$) for each participant and candidate pair. Though, the circuit and the number of communicated ring elements depend on the public dimensions and budget rather than on the values of the calendar entries. We run each feasible combination once per variant for \GridTrialCount\ trials, using fresh input shares and setup material each time. Both parties run on one Apple Silicon Mac over TCP loopback, and both outputs match the plaintext greedy reference in every trial.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{paper-assets/content/figures/surfaces.pdf}
+\caption{Online traffic across poll sizes at four session budgets. People and candidate counts use logarithmic axes. Vertical scales vary by budget. Mesh vertices mark measured settings with $k\le m$. Figure~\ref{fig:traffic-cut} shows the percentage reduction at each setting.}
+\label{fig:mp-spdz-surfaces}
+\end{figure}
+
+Reuse sent \GridMinimumCut--\GridMaximumCut\ less online traffic than direct evaluation across the grid.
+
+\paragraph{Comparison at 100 participants and 30 candidate times.}
+We use the same poll dimensions as Kiss et al.'s single-session evaluation~\cite{kiss} and run each variant and budget three times. At eight selections, traffic fell from \CoverageEightDirectMB\,MB to \CoverageEightReuseMB\,MB. Compared with fresh matrix masks, reuse saved \CoverageEightFreshBindingDiffMB\,MB by opening the masked matrix once.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=.97\linewidth]{paper-assets/content/figures/profile.pdf} \caption{Online traffic by phase at 100 participants and 30 candidates. This size is measured separately from the powers-of-two grid. The heights sum to the online traffic for each configuration.} \label{fig:mp-spdz-profile}
+\end{figure}
+
+Figure~\ref{fig:mp-spdz-profile} shows where the traffic moves. Masked products reduce scoring and update traffic. Reusing the mask shrinks the binding phase relative to fresh masks. The tournament and winner decoding use the same operations in all three configurations. At eight selections with reuse, the tournament alone sends \CoverageEightTournamentMB\,MB, or \CoverageEightTournamentShare\ of the online total. Preparing the masked products consumes preprocessing material, as described above.

@@ -1,0 +1,24 @@
+\documentclass[tikz,border=5pt]{standalone}
+\input{paper-assets/graph.tex}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 2,horizontal sep=1.4cm,vertical sep=1.85cm},
+  coverage surfaces,
+]
+\nextgroupplot[title={$k=2$},zlabel={Online traffic (MB)},zmax=8,
+               ztick={0,2,4,6,8},legend to name=surfacelegend]
+\TrafficMeshes{coverage mesh=2}{traffic-k2}
+\TrafficLegend
+\nextgroupplot[title={$k=4$},zmax=16,ztick={0,4,8,12,16}]
+\TrafficMeshes{coverage mesh=4}{traffic-k4}
+\nextgroupplot[title={$k=8$},zlabel={Online traffic (MB)},
+               zmax=40,ztick={0,10,20,30,40}]
+\TrafficMeshes{coverage mesh=8}{traffic-k8}
+\nextgroupplot[title={$k=16$},zmax=80,ztick={0,20,40,60,80}]
+\TrafficMeshes{coverage mesh=16}{traffic-k16}
+\end{groupplot}
+\path (group c1r2.south) -- node[midway,below=1.1cm] {\ref{surfacelegend}} (group c2r2.south);
+\end{tikzpicture}
+\end{document}

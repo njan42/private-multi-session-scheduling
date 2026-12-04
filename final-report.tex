@@ -1,0 +1,191 @@
+\documentclass[runningheads]{llncs}
+\usepackage[letterpaper,hmargin=1.25in,vmargin=1.1in]{geometry}
+\usepackage{algorithm,algpseudocode}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,graphicx}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Privacy-Preserving Multi-Session Scheduling with Secure Greedy Coverage},
+ pdfauthor={George Chemmala},pdfsubject={CSCI 2952L final project}}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\topfraction}{.95}
+\renewcommand{\bottomfraction}{.85}
+\renewcommand{\textfraction}{.1}
+\renewcommand{\floatpagefraction}{.8}
+\title{Privacy-Preserving Multi-Session Scheduling\\with Secure Greedy Coverage}
+\author{George Chemmala}
+\institute{CSCI 2952L}\authorrunning{George Chemmala}\titlerunning{Privacy-Preserving Multi-Session Scheduling}
+\date{November 29, 2026}
+\input{paper-assets/content/numbers.tex}
+\begin{document}
+\maketitle
+\begin{abstract}
+We extend privacy-preserving single-session scheduling to selecting
+multiple sessions under a fixed budget. Two non-colluding servers run
+deterministic greedy coverage on secret-shared availability and reveal only the set of selected sessions. Reusing preparation for the fixed availability matrix across greedy rounds reduces online communication.  We compare direct evaluation, fresh matrix masks, and a reused matrix mask in MP-SPDZ Semi2k with real preprocessing. At eight selections from 30 candidate times for 100 participants, reuse reduces online traffic by \CoverageEightCut\ compared with direct evaluation. We prove privacy for adaptive rounds in the preprocessing hybrid and extend the protocol to private availability for multiple session leaders.
+\end{abstract}
+
+\section{Introduction}
+Scheduling a large group requires collecting availability. Exposing responses can reveal personal routines or identify pseudonymous participants~\cite{kellermann11}. Even hidden polls require trusting the service and administrator with those responses. Secure multiparty computation (MPC) can apply an agreed selection rule while revealing only its designated output.
+
+Visible responses can also shape later answers. Romero et al.\ analyzed Doodle polls and found that early responses would influence later ones in~\cite{romero17}. A participant who can see the votes could also withhold availability at competing times to favor a preferred session. Keeping responses private removes that opportunity to inspect others' votes while the poll is open.
+
+Scheduling is a voting problem: participants submit ballots indicating which times they can attend, and a selection function computes the outcome. For $n$ participants and $m$ public candidate sessions, we can write the ballots as a private matrix $A\in\{0,1\}^{n\times m}$, where $A_{it}=1$ means participant $i$ can attend session $t$. A single-session popularity vote returns the index of a largest column sum, which is the best single session to accommodate the most participants. 
+
+We study alternative sessions, such as office hours or labs, where each participant needs to attend only one, but there are multiple options available. Choosing the most popular times independently can repeatedly accommodate the same people, as Figure~\ref{fig:example-calendar} illustrates.
+
+\begin{figure}[htbp]
+\centering
+\[
+A=\begin{array}{r@{\quad}ccc}
+              & \text{Mon} & \text{Tue} & \text{Thu} \\
+\text{Alice}  & 1 & 1 & 0 \\
+\text{Bob}    & 1 & 1 & 0 \\
+\text{Eve}    & 1 & 1 & 0 \\
+\text{Carol}  & 0 & 0 & 1 \\
+\text{Dave}   & 0 & 0 & 1
+\end{array}
+\]
+\caption{Monday and Tuesday tie as the best single-session choices, but they cover the same three people. Monday and Thursday cover all five and are optimal with a budget of two.}
+\label{fig:example-calendar}
+\end{figure}
+
+For a public budget $k$, our objective is
+\begin{equation}
+ \max_{S\subseteq\{1,\ldots,m\},\ |S|\leq k} F(S),\qquad
+ F(S)=\sum_{i=1}^{n}\left(1-\prod_{t\in S}(1-A_{it})\right).
+\end{equation}
+The sum indicates whether participant $i$ can attend at least one chosen session. This is the maximum coverage problem, which is NP-hard, so we do not expect a polynomial-time algorithm that always finds an optimal solution~\cite{coverage}. We therefore study secure execution of the greedy approximation: in each round, choose an unchosen session with the largest number of newly covered participants. This method achieves at least a $1-1/e$ fraction of the optimal coverage~\cite{nemhauser}. We break ties by lowest public index and select exactly $k$ distinct sessions, including when all remaining gains are zero. Sessions have no capacity or compatibility constraints.
+
+We could repeatedly evaluate a private single-session selection function, updating who remains uncovered after each choice. However, the availability matrix stays unchanged. Our research question is: \emph{Can preparing this matrix once reduce the communication needed for later greedy rounds, and what does that preparation cost?} We analyze the preparation work and compare the online costs with scalar MPC. We then measure online traffic in MP-SPDZ Semi2k, including secure selection, and test a private session-leader extension.
+
+\paragraph{System and privacy model.}
+Following Kiss et al.~\cite{kiss}, we use two semi-honest computation servers $S_1,S_2$ that do not collude. We start from distributed input shares. We assume valid binary inputs. Kiss et al. enforce this by interpreting yes/no votes as single bits. Our arithmetic protocol requires conversion from shared bits, rather than validation by the frontend. Public information comprises $n,m,k$, candidate order, and the fixed execution schedule. Only the selected-set vector $z\in\{0,1\}^m$ is revealed. Intermediate scores, coverage flags, and selection order remain private. Privacy does not enforce truthful voting or hide information implied by the result.
+
+\section{Related work}
+\paragraph{Private scheduling.}
+Kellermann's Dudle protocol~\cite{kellermann11} supports scheduling with majority agreement and detects attempts to manipulate totals using invalid votes. Participants recover attendance totals for each time, which reveal more than the winning session alone. Kiss et al.~\cite{kiss} instead have users submit vote shares to two non-colluding servers that securely evaluate a general selection function. We adopt this model for repeated marginal coverage. Generic MPC already provides the functionality. We study whether the repeated structure makes evaluation cheaper.
+
+\paragraph{Choice of coverage algorithm.}
+Eager greedy evaluates every candidate each round and compares them in a fixed tournament, keeping matrix accesses and comparison counts independent of availability. Lazy greedy~\cite{minoux} saves evaluations by retaining gain upper bounds and recomputing promising candidates, but hiding its input-dependent accesses and stopping decisions requires additional oblivious machinery. Top-$k$ popularity~\cite{approval} ranks original column sums, while stochastic greedy~\cite{stochastic} samples candidates. Both can return different results than deterministic greedy, so we use deterministic eager greedy as our target to replicate with our reusable matrix preparation method.
+
+\paragraph{Secure multiplication and reuse.}
+Beaver's circuit randomization~\cite{beaver} separates input-independent preparation from secure multiplication. Given shares of random $a,b,c$ with $c=ab$, the parties open $\alpha=x-a$ and $\beta=y-b$, then compute
+\begin{equation}
+ [xy]=[c]+\alpha[b]+\beta[a]+\alpha\beta.
+ \label{eq:beaver}
+\end{equation}
+The fresh masks hide $x,y$, and the remaining operations are local. A public term is added to one designated party's share. Our construction applies the same expansion to matrix-vector products while retaining the mask for an unchanged matrix. SecureML~\cite{secureml} reuses a mask for a fixed training matrix across epochs, and Sequre~\cite{sequre} caches Beaver partitions for unchanged operands. We apply the same principle to greedy scheduling, where successive score and lookup vectors depend on the preceding selections.
+
+\section{A scalar MPC baseline}
+The \emph{scalar} baseline uses one Beaver triple per pair of ring elements, rather than one correlation for a matrix-vector product. Let $u_i$ indicate an uncovered participant and $z_t$ a selected session. The residual matrix $B_{it}=u_iA_{it}$ records uncovered participants' availability. Its column sum $g_t$ is the gain from choosing $t$. Algorithm~\ref{alg:greedy} in Appendix~\ref{app:greedyalgorithm} gives both versions. Here and below, $[x]$ denotes additive shares over the ring $\mathcal R=\mathbb Z_{2^{64}}$. Comparisons securely interpret the small score values as bounded integers.
+
+Two simplifications reduce the number of secure multiplications needed to implement this greedy rule. First, a selected column has zero remaining gain: everyone who could attend that session was covered when it was chosen. Therefore $z_t=1\Rightarrow g_t=0$, and eligibility can be enforced locally by
+\begin{equation}\label{eq:eligibility}
+ \begin{aligned}
+ (1-z_t)(g_t+1)&=g_t+1-z_tg_t-z_t\\
+                    &=g_t+1-z_t,\qquad \text{since }z_tg_t=0.
+ \end{aligned}
+\end{equation}
+A selected session receives score zero, whereas every unselected session receives a positive score, even if its gain is zero. This saves $(k-1)m$ secret products. Second, the one-hot winner vector $e$ has a single 1 at the chosen session, so $d=Be$ gives the newly covered participants. Updating $u\gets u-d$ avoids computing $v=Ae$ followed by $u\gets u\odot(1-v)$, saving $n$ secret products per coverage update. The baseline uses $2(k-1)nm$ scalar multiplication terms for these matrix operations. Its first residual matrix is free, and the last round needs no coverage update.
+
+\section{Reusable matrix preparation}
+Since $B$ changes each round, we instead retain $A$ and evaluate $g=A^Tu$ and $v=Ae$. Updating $u\gets u\odot(1-v)$ costs $n$ scalar products, but both matrix products can reuse preparation.
+
+\paragraph{Preparation.}
+Before inputs arrive, generate a uniform shared matrix $[R]\in\mathcal R^{n\times m}$. For each later score computation, prepare fresh independent uniform shared $a\in\mathcal R^n$ and $c=R^Ta$. For each winner lookup, prepare fresh independent uniform shared $b\in\mathcal R^m$ and $d=Rb$. There are $k-1$ correlations of each kind, with independently randomized output shares. Once $[A]$ arrives, open $E=A-R$ once. This is input-dependent preparation and must be charged to the protocol.
+
+\paragraph{Masked matrix products.}
+For a later score computation, open $f=u-a$ and compute locally
+\begin{equation}
+ [g]=[c]+[R]^Tf+E^T[a]+E^Tf.
+ \label{eq:field-score}
+\end{equation}
+Expanding $(R+E)^T(a+f)$ gives $A^Tu$, proving correctness. For a winner lookup, open $q=e-b$ and similarly compute
+\begin{equation}
+ [v]=[d]+[R]q+E[b]+Eq.
+ \label{eq:field-lookup}
+\end{equation}
+Expanding $(R+E)(b+q)$ gives $Ae$. All remaining products have a public operand, so no further interaction is needed.
+
+
+
+\paragraph{Correctness and privacy.}
+Since $e$ is one-hot, $v_i$ is availability for the winning session. Updating $u$ retains exactly the uncovered participants who cannot attend it. Both versions therefore produce the same scores and selected set, including ties and zero-gain rounds.
+
+In an ideal preprocessing model, uniform $R$ masks the matrix opening, and fresh vector masks hide every later state and winner opening. Secure comparison and multiplication keep the intermediate results shared. Appendix~\ref{app:mp-spdz-privacy} gives a simulation argument for this distribution in the measured ring protocol. Vector masks must be consumed once, and a changed calendar requires fresh preparation. The execution always runs $k$ rounds, so its length reveals no additional coverage information.
+
+\section{Matrix-operation cost analysis}
+Let $\tau=k-1$ and consider the multisession case where $2\leq k<m$. Each scalar Beaver multiplication opens two ring elements. The scalar baseline uses $2\tau nm$ secret products and opens $4\tau nm$ elements in total, split evenly between forming $B$ and computing $Be$. Reusing matrix preparation opens $nm$ elements for $A-R$, $\tau n$ for later scores, and $\tau m$ for winner lookups. The first state update is local because $u=\mathbf1$. The remaining updates use $(\tau-1)n$ secret products and open $2(\tau-1)n$ elements. That gives $nm+\tau(n+m)+2(\tau-1)n$ openings. Preparing a fresh matrix mask for each product would open $2\tau nm+\tau(n+m)+2(\tau-1)n$ elements, or $(2\tau-1)nm$ more than reuse.
+
+Both algorithms use $k(m-1)$ comparisons in a secure tournament, plus private one-hot winner generation and any representation conversions. The opening counts exclude these operations, cryptographic preprocessing, input sharing, and final reconstruction.
+
+Kiss et al.~\cite{kiss} evaluate single-session scheduling with 10 or 30 candidates and 10 to $10^4$ participants. Using $n=100,m=30$ from their evaluation and selecting $k=4$ sessions, reuse opens 3,790 elements for these matrix and state-update operations, including the matrix opening, versus 36,000 for the scalar baseline (a 9.50-fold difference). The online experiments below include secure selection, input binding, and final release. They generate setup and correlations before evaluation.
+
+Each server still processes all $nm$ entries per matrix-vector product, even when entries are zero, giving $O(knm)$ local ring operations across rounds. The matrix correlations occupy $nm+2\tau(n+m)$ shared elements per server. A straightforward dealer-free preparation computes $R^Ta$ and $Rb$ using $2\tau nm$ secure scalar products before inputs arrive, in addition to the $(\tau-1)n$ update triples and selection preparation. This method moves comparable multiplication work into preprocessing.
+
+
+\input{paper-assets/content/method.tex}
+
+\input{paper-assets/content/section-leaders.tex}
+
+
+\section{Limitations and future work}
+Our measurements only quantify application traffic on a single Apple Silicon machine. A two-host evaluation would show how the change in traffic interacts with computation time, bandwidth, and latency. Following Kiss et al.~\cite{kiss}, we assume two non-colluding, semi-honest parties. There's room to extending the implementation to malicious parties though this was not considered since it would not typically be required for most real-world scenarios.
+
+Sparse availability could reduce matrix work if an oblivious sparse representation can hide the positions of the available entries. Lazy greedy may reduce the number of gain evaluations, but private execution would need to hide which gains are recomputed and when the search stops. In the session-leader extension, a public upper bound on the number of feasible times could enable compaction. These approachs would require greater care to avoid leaking information about the chosen times.
+
+\section{Why online traffic matters}
+Imagine several university orientation polls closing at noon where two separately operated servers hold the secret shares and communicate over a shared link. They can prepare fresh masks and products for each poll while students are voting, then bind the finished calendars and run the private selection after the deadline.
+
+This approach naturally works for the setting because the servers can prepare the masks while the polls are open - the cost of the preparation does not typically matter since it can be done in advance. The online phase is the only part that must be completed after the polls close, so reducing its traffic is important for responsiveness and scalability.
+
+\section{Conclusion}
+Reusable matrix preparation removes repeated binding of the same availability matrix and shifts later score and lookup products out of the online phase. The MP-SPDZ evaluation measures online traffic for each phase under one backend and shows the gains across poll sizes and budgets. The savings use extra preprocessing before input binding. The security argument covers dependent winners and private session-leader availability.
+
+\label{page:body-end}
+\clearpage
+\bibliographystyle{splncs04}
+\bibliography{final-report}
+\clearpage\appendix
+\input{paper-assets/content/privacy.tex}
+
+\section{Greedy coverage protocol}
+\label{app:greedyalgorithm}
+The following protocol implements the greedy rule with either scalar products or reusable matrix preparation. All comparisons use the lowest-index tie rule. Each vector correlation is consumed once.
+
+\begin{algorithm}[htbp]
+\small
+\caption{Private greedy coverage: scalar and reusable versions}
+\label{alg:greedy}
+\begin{algorithmic}[1]
+\Require Shared binary $[A]$, public $1\leq k\leq m$, public choice of version
+\State Reusable version: prepare correlations before inputs; then open $E=A-R$
+\State $[u]\gets\mathbf{1}$, $[z]\gets\mathbf{0}$
+\For{$r=1,\ldots,k$}
+  \If{scalar version}
+    \State $[B_{it}]\gets[u_i][A_{it}]$ for all $i,t$; use $[B]=[A]$ if $r=1$
+    \State $[g_t]\gets\sum_i[B_{it}]$ for all $t$
+  \Else
+    \State Compute $[g]$ by Eq.~\eqref{eq:field-score}; if $r=1$, sum $[A]$ locally
+  \EndIf
+  \State $[e]\gets\operatorname{SecureArgmaxOneHot}([g]+1-[z])$; $[z]\gets[z]+[e]$
+  \If{$r<k$}
+    \State If scalar: $[d_i]\gets\sum_t[B_{it}][e_t]$ for all $i$; $[u]\gets[u]-[d]$
+    \State If reusable: compute $[v]$ by Eq.~\eqref{eq:field-lookup}; $[u]\gets[u]\odot(1-[v])$
+  \EndIf
+\EndFor
+\State \Return Open $[z]$
+\end{algorithmic}
+\end{algorithm}
+
+\clearpage \section{Online traffic reduction}
+\begin{figure}[!htbp]
+\centering\includegraphics[width=.82\linewidth]{paper-assets/content/figures/traffic-cut.pdf}
+\caption{Percentage reduction in online traffic from Direct to Reused
+Mask for the grid in Figure~\ref{fig:mp-spdz-surfaces}. Each cell shows
+$1-\text{Reused Mask traffic}/\text{Direct traffic}$.}
+\label{fig:traffic-cut}
+\end{figure}
+
+\end{document}

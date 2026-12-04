@@ -1,0 +1,118 @@
+"""Exact private-interviewer greedy coverage for MP-SPDZ Semi2k.
+
+Compile with: ./compile.py -R 64 private_interviewer MODE N M K
+MODE is direct, fresh, or reuse. Both parties input XOR shares of A and lambda.
+"""
+from Compiler.library import print_ln, start_timer, stop_timer
+from Compiler.types import sint
+
+mode, n, m, k = program.args[1], *map(int, program.args[2:])
+assert mode in ('direct', 'fresh', 'reuse') and 0 < n < 16383 and 1 <= k <= m
+# Timer 1: application correlations. Timer 2: input reconstruction and binding.
+# Timer 3: scores. Timer 4: eligibility and selection. Timer 5: coverage update.
+# Timer 6: final reconstruction. Timer 7: all online work including input binding.
+start_timer(1)
+masks = []
+if mode != 'direct':
+    if mode == 'reuse':
+        cached = sint.get_random(size=n*m)
+    for r in range(k):
+        R = cached if mode == 'reuse' else sint.get_random(size=n*m)
+        if r:
+            a = [sint.get_random() for i in range(n)]
+            c = [sint.dot_product([R[i*m+t] for i in range(n)], a) for t in range(m)]
+        else:
+            a, c = [], []
+        if r < k-1:
+            b = [sint.get_random() for t in range(m)]
+            d = [sint.dot_product([R[i*m+t] for t in range(m)], b) for i in range(n)]
+        else:
+            b, d = [], []
+        masks.append((R, a, c, b, d))
+stop_timer(1)
+
+start_timer(7)
+start_timer(2)
+# Convert the two XOR input shares to arithmetic sharing using x+y-2xy.
+x, y = (sint.get_input_from(p, size=n*m+m) for p in range(2))
+inputs = x+y-2*x*y
+A_vector = inputs.get_vector(0, n*m)
+A = [A_vector[i] for i in range(n*m)]
+leader = [inputs[n*m+t] for t in range(m)]
+if mode != 'direct':
+    if mode == 'reuse':
+        E = [(A_vector - cached).reveal()] * k
+    else:
+        E = [(A_vector - R).reveal() for R, a, c, b, d in masks]
+stop_timer(2)
+
+selected = [sint(0) for t in range(m)]
+uncovered = [sint(1) for i in range(n)]
+for r in range(k):
+    start_timer(3)
+    if r == 0:
+        gains = [sum(A[i*m+t] for i in range(n)) for t in range(m)]
+    elif mode == 'direct':
+        gains = [sint.dot_product([A[i*m+t] for i in range(n)], uncovered)
+                 for t in range(m)]
+    else:
+        R, a, c, b, d = masks[r]
+        D = E[r]
+        p = (sint.concat(uncovered) - sint.concat(a)).reveal()
+        terms = (R.get_vector(i*m, m)*p[i] + D.get_vector(i*m, m)*(a[i]+p[i])
+                 for i in range(n))
+        gains = list(sint.concat(c) + sum(terms))
+    stop_timer(3)
+
+    start_timer(4)
+    scores = [l*(g+1-z) for l, g, z in zip(leader, gains, selected)]
+    # Keep the tree decisions to recover one-hot selection with one product
+    # per internal node. All values and decisions remain secret.
+    nodes = [(score, t) for t, score in enumerate(scores)]
+    while len(nodes) > 1:
+        next_nodes = []
+        for i in range(0, len(nodes)-1, 2):
+            left, right = nodes[i], nodes[i+1]
+            right_wins = left[0].less_than(right[0], bit_length=16)
+            next_nodes.append((right_wins.if_else(right[0], left[0]),
+                               (right_wins, left, right)))
+        if len(nodes) % 2:
+            next_nodes.append(nodes[-1])
+        nodes = next_nodes
+    # Scores are nonnegative. A zero maximum denotes a dummy round.
+    winner = [None] * m
+
+    def decode(node, active):
+        payload = node[1]
+        if isinstance(payload, int):
+            winner[payload] = active
+        else:
+            decision, left, right = payload
+            right_active = active * decision
+            decode(left, active-right_active)
+            decode(right, right_active)
+
+    root = nodes[0]
+    decode(root, sint(0).less_than(root[0], bit_length=16))
+    selected = [z+e for z, e in zip(selected, winner)]
+    stop_timer(4)
+
+    if r < k-1:
+        start_timer(5)
+        if mode == 'direct':
+            lookup = [sint.dot_product(A[i*m:(i+1)*m], winner) for i in range(n)]
+        else:
+            R, a, c, b, d = masks[r]
+            D = E[r]
+            b_vector = sint.concat(b)
+            q = (sint.concat(winner) - b_vector).reveal()
+            shifted = b_vector + q
+            lookup = [d[i] + (R.get_vector(i*m, m)*q + D.get_vector(i*m, m)*shifted).sum()
+                      for i in range(n)]
+        uncovered = [1-v for v in lookup] if r == 0 else [u*(1-v) for u, v in zip(uncovered, lookup)]
+        stop_timer(5)
+
+start_timer(6)
+print_ln('Selected: %s', sint.concat(selected).reveal())
+stop_timer(6)
+stop_timer(7)

@@ -1,0 +1,24 @@
+\section{Private availability for session leaders}\label{sec:section-leaders}
+We also study the setting where a small number of session leaders privately restrict the times that can be selected. One example of this setting is a company scheduling interviews where they have a few managers who are only available at certain times, but they still want to cover as many applicants as possible while keeping the managers' availability private. We implement a variant of the reusable coverage protocol that allows $\ell$ leaders to privately submit their availability, while still allowing the servers to compute the coverage of applicants without revealing any leader's availability.
+
+The applicants submit shares of their availability matrix $A$. The $\ell$ session leaders separately submit shares of a private binary matrix $L$, with one row per leader. The servers compute $\lambda_t=1-\prod_{j=1}^{\ell}(1-L_{jt})$ privately once per time. This is the mask that restricts the scores of applicants to only those times that are feasible for at least one leader.  This uses $m(\ell-1)$ secure products after input conversion. No leader availability or feasibility bit is opened.
+
+In each round, multiply the adjusted score by $\lambda_t$. An eligible unchosen time has positive adjusted score. If the maximum is zero, the round selects no time. The winner vector is zero in every position, so the selected set and coverage state stay unchanged. Execution still takes exactly $k$ rounds. Only the selected set is revealed, which discloses the number of feasible times when fewer than $k$ are feasible. The reusable preparation for $A$ is unchanged. Appendix~\ref{app:mp-spdz-privacy} covers the resulting protocol.
+
+We benchmark two leaders and 100 applicants at 30 candidate times. The leader bits are independent Bernoulli-0.35 draws with seed 2955. The synthetic fixture has \TwoLeaderFeasibleCount\ eligible times. Repeated runs of each configuration sent identical online byte counts. At eight picks, reuse cut online traffic by \TwoLeaderEightCut, from \TwoLeaderEightDirectMB\,MB to \TwoLeaderEightReuseMB\,MB, a saving of \TwoLeaderEightSavedMB\,MB per poll. Adding the private leaders to the reuse variant increased traffic by \TwoLeaderEightReuseOverheadMB\,MB relative to ordinary coverage at that size and budget. On this fixture four blocks covered \TwoLeaderFourCovered\ applicants and eight covered \TwoLeaderEightCovered\ out of 100. Coverage means an applicant can attend at least one selected block. To guarantee distinct one-on-one appointments, the selection rule would need to account for capacity, for example by matching applicants to individual appointment slots with a leader.
+
+For the scaling study, we cross applicant counts of 16, 32, 64, 128, and 256 with 8, 16, 32, and 64 candidate times. We run each variant once at budgets of four and eight, giving \TwoLeaderGridTrialCount\ trials with two leaders. Across this grid, reuse cut online traffic by \TwoLeaderGridMinimumCut--\TwoLeaderGridMaximumCut\ relative to direct evaluation. The counts measure application communication with preparation completed. Figure~\ref{fig:section-leader-surfaces} shows how traffic scales, and Figure~\ref{fig:section-leader-profile} shows that reuse primarily saves scoring and coverage-update traffic.
+
+We repeat the same grid with four leaders, keeping the applicant fixtures and the first two leader calendars fixed. Both parties match the reference in all \FourLeaderGridTrialCount\ runs. Compared with two leaders, online traffic rises by \FourLeaderMinimumExtraMB--\FourLeaderMaximumExtraMB\,MB across the grid, all in input binding. With 100 applicants, 30 times and eight picks, reuse sends \FourLeaderEightReuseMB\,MB with four leaders, an increase of \FourLeaderCenterExtraMB\,MB. It saves \FourLeaderEightCut\ relative to direct evaluation with four leaders. In this 100-applicant example, the number of eligible times rises from \TwoLeaderFeasibleCount\ to \FourLeaderFeasibleCount. At eight picks, the resulting schedule covers \FourLeaderEightCovered\ out of 100 applicants.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{paper-assets/content/figures/section-leaders-surfaces.pdf}
+\caption{Online traffic for two private session leaders. Mesh vertices are measured settings. The People and Times axes are logarithmic. Both panels share the same vertical scale.}
+\label{fig:section-leader-surfaces}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=.92\linewidth]{paper-assets/content/figures/section-leaders-profile.pdf}
+\caption{Online traffic by phase for two private leaders, 100 applicants, and 30 times, measured separately from the scaling grid. Input binding includes computing each time's eligibility. Leader gating applies eligibility to the scores in each round.}
+\label{fig:section-leader-profile}
+\end{figure}

@@ -1,0 +1,13 @@
+*/.DS_Store
+.DS_Store
+build_final_paper.py
+*.aux
+*.out
+*.fls
+*.synctex.gz
+*.log
+*.fdb_latexmk
+*.bbl
+*.blg
+paper-assets/content/figures/.DS_Store
+paper-assets/content/.DS_Store
